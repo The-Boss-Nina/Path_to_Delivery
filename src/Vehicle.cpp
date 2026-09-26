@@ -134,6 +134,12 @@ void Vehicle::Update(float dt) {
     if (!state.IsCollidingWithTileMap(nextX)) {
         associated.box.x += dx;
     } else {
+        if (currentSpeed > 200.0f) {
+            Damage(10); // Dano ao bater em um obstáculo
+        }
+        else{
+            Damage(5); // Dano ao bater em um obstáculo
+        }
         currentSpeed *= -0.3f;
     }
 
@@ -207,6 +213,7 @@ void Vehicle::Damage(int damage) {
         hp = 0;
         if (isPlayer && player != nullptr) {
             Camera::Unfollow();
+            engineSound.Stop();
             player = nullptr;
             deathTimer.Restart();
         }
