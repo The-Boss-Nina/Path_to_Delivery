@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <random>
 #include <string>
 #include <vector>
 #include "Vehicle.h"
@@ -183,13 +184,19 @@ void StageState::LoadAssets() {
     };
     const float buildingSourceWidth = 512.0f;
     const float buildingSourceHeight = 256.0f;
+    const float buildingScale = 1.2f;  // um pouco maiores que o tamanho original do sprite
+    std::mt19937 buildingRng(std::random_device{}());
+    std::uniform_int_distribution<int> pickBuildingSprite(0, 1);
     std::vector<Rect> buildingBlocks = FindBuildingBlocks(tileMap);
     for (size_t i = 0; i < buildingBlocks.size(); ++i) {
         const Rect& block = buildingBlocks[i];
-        CreateSpriteObject(*this, buildingSprites[i % 2], block.x, block.y,
-                            1, 1, 0,
-                            block.w / buildingSourceWidth,
-                            block.h / buildingSourceHeight);
+
+        for (float y = block.y; y < block.y + block.h - 1.0f; y += buildingSourceHeight) {
+            for (float x = block.x; x < block.x + block.w - 1.0f; x += buildingSourceWidth) {
+                const char* sprite = buildingSprites[pickBuildingSprite(buildingRng)];
+                CreateSpriteObject(*this, sprite, x, y, 1, 1, 0, buildingScale, buildingScale);
+            }
+        }
     }
 
     // Elementos de cenário.
