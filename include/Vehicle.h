@@ -7,6 +7,7 @@
 #include <queue>
 #include <memory>
 #include <string>
+#include <vector>
 #include "Timer.h"
 #include "Sound.h"
  
@@ -36,6 +37,9 @@ class Vehicle : public Component {
         void SetTurnSpeed(float v)     { turnSpeed = v; }
         float GetSpeed() const         { return currentSpeed; }
         float GetMaxSpeed() const      { return maxSpeed; }
+        float GetAngle() const         { return angleDeg; }
+        void SetAngle(float deg)       { angleDeg = deg; associated.angleDeg = deg; }
+        bool IsPlayer() const          { return isPlayer; }
         int GetHp() const              { return hp; }
         void SetCarryingPackage(bool carrying) { carryingPackage = carrying; }
         bool IsCarryingPackage() const { return carryingPackage; }
@@ -55,6 +59,17 @@ class Vehicle : public Component {
  
     private:
         Rect HitboxAt(const Rect& box, float angle) const;
+
+        // Colisão entre veículos: só jogador x NPC (NPCs se atravessam,
+        // para não travarem uns nos outros nos cruzamentos). Retorna true se
+        // a hitbox "next" bate em outro veículo — a não ser que os dois já
+        // estejam sobrepostos e o movimento os afaste, para nunca ficarem
+        // presos um no outro.
+        bool HitsOtherVehicle(const Rect& next, const Rect& current) const;
+        void OnVehicleCrash();
+
+        // Todos os veículos vivos, para a colisão entre eles.
+        static std::vector<Vehicle*> allVehicles;
 
         // Hitbox (ver SetHitbox)
         bool hasHitbox = false;

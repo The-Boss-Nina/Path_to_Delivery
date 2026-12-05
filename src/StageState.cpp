@@ -23,6 +23,7 @@
 #include "Vehicle.h"
 #include "VictoryState.h"
 #include "Music.h"
+#include "NpcDriver.h"
 
 int SetDeliveryGoalBasedOnDifficulty() {
     int deliveryGoal = 0;
@@ -83,6 +84,68 @@ static GameObject* CreateSpriteObject(State& state,
     object->box.y = y;
     state.AddObject(object);
     return object;
+}
+
+// Cria veículos NPC em tiles de rua aleatórios, longe do ponto de partida
+// do jogador. Eles andam sozinhos (ver NpcDriver) e colidem com o jogador.
+static void SpawnNpcVehicles(State& state, TileMap* tileMap, int count,
+                             int playerTileX, int playerTileY) {
+    struct NpcModel {
+        const char* sprite;
+        int frameCountW, frameCountH;
+        float hitW, hitH, hitOffsetX, hitOffsetY;  // mesmas hitboxes do DeliveryPlayer
+    };
+    static const NpcModel kModels[] = {
+        {"recursos/img/uno_luz.png",               4, 4, 50.0f,  82.0f, 0.0f, 62.0f},
+        {"recursos/img/V3vezpa.png",               4, 3, 32.0f,  52.0f, 0.0f,  0.0f},
+        {"recursos/img/harley_luz.png",            4, 4, 20.0f,  56.0f, 0.0f, 31.0f},
+        {"recursos/img/V3_mustang0008-sheet.png", 10, 1, 70.0f, 122.0f, 0.0f,  0.0f},
+    };
+    static const int kDirs[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
+    constexpr int kMinTilesFromPlayer = 4;
+
+    std::vector<std::pair<int, int>> streetTiles;
+    for (int y = 0; y < tileMap->GetHeight(); ++y) {
+        for (int x = 0; x < tileMap->GetWidth(); ++x) {
+            if (!NpcDriver::IsStreet(tileMap, x, y)) continue;
+            if (std::abs(x - playerTileX) + std::abs(y - playerTileY) < kMinTilesFromPlayer) continue;
+            streetTiles.emplace_back(x, y);
+        }
+    }
+
+    std::mt19937 rng(std::random_device{}());
+    std::shuffle(streetTiles.begin(), streetTiles.end(), rng);
+
+    const int total = std::min(count, static_cast<int>(streetTiles.size()));
+    for (int i = 0; i < total; ++i) {
+        const int tx = streetTiles[i].first;
+        const int ty = streetTiles[i].second;
+
+        std::vector<int> dirs;
+        for (int d = 0; d < 4; ++d) {
+            if (NpcDriver::IsStreet(tileMap, tx + kDirs[d][0], ty + kDirs[d][1])) dirs.push_back(d);
+        }
+        if (dirs.empty()) continue;
+        const int d = dirs[std::uniform_int_distribution<size_t>(0, dirs.size() - 1)(rng)];
+        const int dx = kDirs[d][0];
+        const int dy = kDirs[d][1];
+
+        const NpcModel& model = kModels[i % (sizeof(kModels) / sizeof(kModels[0]))];
+
+        GameObject* npc = new GameObject();
+        Vehicle* vehicle = new Vehicle(*npc, model.sprite, false, model.frameCountW, model.frameCountH);
+        vehicle->SetHitbox(model.hitW, model.hitH, model.hitOffsetX, model.hitOffsetY);
+        vehicle->SetAcceleration(100.0f);
+        vehicle->SetTurnSpeed(180.0f);
+        vehicle->SetAngle(NpcDriver::AngleFor(static_cast<float>(dx), static_cast<float>(dy)));
+        npc->AddComponent(vehicle);
+        npc->AddComponent(new NpcDriver(*npc, tileMap, tx + dx, ty + dy, dx, dy));
+
+        const Vec2 spawn = NpcDriver::LanePoint(tileMap, tx, ty, dx, dy);
+        npc->box.x = spawn.x - npc->box.w / 2.0f;
+        npc->box.y = spawn.y - npc->box.h / 2.0f;
+        state.AddObject(npc);
+    }
 }
 
 // Varre a camada de colisão (camada 1) do TileMap e agrupa os quarteirões marcados com o tile 12 (ver cidade2.txt)
@@ -254,11 +317,12 @@ void StageState::LoadAssets() {
     CreateSpriteObject(*this, "recursos/img/bloqueio.png", 2450 * worldScale, 720 * worldScale, 9, 1, 0);
     CreateSpriteObject(*this, "recursos/img/bloqueio.png", 650 * worldScale, 1750 * worldScale, 9, 1, 4);
 
-    // Veículos simples, ainda estáticos nesta entrega de 30%.
-    CreateSpriteObject(*this, "recursos/img/V3vezpa.png", 512 * worldScale, 128 * worldScale, 4, 3, 4);
-    CreateSpriteObject(*this, "recursos/img/V3uno.png", 512 * worldScale, 128 * worldScale, 4, 3, 4);
-    CreateSpriteObject(*this, "recursos/img/V3_harley_sheet.png", 1360 * worldScale, 490 * worldScale, 10, 1, 9);
-    CreateSpriteObject(*this, "recursos/img/V3_mustang0008-sheet.png", 1280 * worldScale, 128 * worldScale, 10, 1, 9);
+    // Veículos NPC andando pelas ruas (substituem os veículos estáticos).
+    const float playerSpawnX = 780.0f * worldScale;
+    const float playerSpawnY = 1180.0f * worldScale;
+    SpawnNpcVehicles(*this, tileMap, 15,
+                     static_cast<int>(playerSpawnX / tileMap->GetTileWidth()),
+                     static_cast<int>(playerSpawnY / tileMap->GetTileHeight()));
 
     // Jogador principal: o sprite depende da escolha feita na tela anterior.
     std::string playerSpritePath = "recursos/img/harley_final_entrega.png";
@@ -286,8 +350,8 @@ void StageState::LoadAssets() {
     GameObject* player = new GameObject();
     player->AddComponent(new Vehicle(*player, playerSpritePath, true, playerFrameCountW, playerFrameCountH));
     player->AddComponent(new DeliveryPlayer(*player, selectedVehicle));
-    player->box.x = 780.0f * worldScale;
-    player->box.y = 1180.0f * worldScale;
+    player->box.x = playerSpawnX;
+    player->box.y = playerSpawnY;
     AddObject(player);
 
     Camera::Follow(player);

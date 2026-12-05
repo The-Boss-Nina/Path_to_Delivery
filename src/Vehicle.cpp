@@ -6,6 +6,7 @@
 #include "Game.h"
 #include "Timer.h"
 #include "Camera.h"
+#include <algorithm>
 #include <cmath>
 
 #ifndef M_PI
@@ -13,6 +14,14 @@
 #endif
 
 Vehicle* Vehicle::player = nullptr;
+std::vector<Vehicle*> Vehicle::allVehicles;
+
+namespace {
+bool Overlaps(const Rect& a, const Rect& b) {
+    return a.x < b.x + b.w && b.x < a.x + a.w &&
+           a.y < b.y + b.h && b.y < a.y + a.h;
+}
+}  // namespace
 
 Vehicle::Vehicle(GameObject& associated, std::string sprite, bool isPlayer, int frameCountW, int frameCountH)
     : Component(associated),
@@ -38,10 +47,18 @@ Vehicle::Vehicle(GameObject& associated, std::string sprite, bool isPlayer, int 
     if (Vehicle::player == nullptr && isPlayer) {
         Vehicle::player = this;
     }
-    brakeSound.Open("recursos/sound/FREIO.wav");
+    if (isPlayer) {
+        brakeSound.Open("recursos/sound/FREIO.wav");
+    }
+
+    allVehicles.push_back(this);
 }
 
-Vehicle::~Vehicle() {}
+Vehicle::~Vehicle() {
+    allVehicles.erase(std::remove(allVehicles.begin(), allVehicles.end(), this),
+                      allVehicles.end());
+    if (player == this) player = nullptr;
+}
 
 void Vehicle::Start() {
 }
@@ -121,9 +138,12 @@ void Vehicle::Update(float dt) {
 
     // A hitbox muda de forma ao girar; não deixa o giro enfiar o veículo
     // dentro de um prédio (senão ele ficaria preso sem conseguir se mover).
-    if (!hasHitbox ||
-        !state.IsCollidingWithTileMap(HitboxAt(associated.box, newAngle)) ||
-        state.IsCollidingWithTileMap(HitboxAt(associated.box, angleDeg))) {
+    const Rect currentHitbox = HitboxAt(associated.box, angleDeg);
+    const Rect rotatedHitbox = HitboxAt(associated.box, newAngle);
+    if ((!hasHitbox ||
+         !state.IsCollidingWithTileMap(rotatedHitbox) ||
+         state.IsCollidingWithTileMap(currentHitbox)) &&
+        !HitsOtherVehicle(rotatedHitbox, currentHitbox)) {
         angleDeg = newAngle;
     }
 
@@ -140,7 +160,9 @@ void Vehicle::Update(float dt) {
     // Testa eixo X
     Rect nextX = associated.box;
     nextX.x += dx;
-    if (!state.IsCollidingWithTileMap(HitboxAt(nextX, angleDeg))) {
+    if (HitsOtherVehicle(HitboxAt(nextX, angleDeg), HitboxAt(associated.box, angleDeg))) {
+        OnVehicleCrash();
+    } else if (!state.IsCollidingWithTileMap(HitboxAt(nextX, angleDeg))) {
         associated.box.x += dx;
     } else {
         if (currentSpeed > 200.0f) {
@@ -155,7 +177,9 @@ void Vehicle::Update(float dt) {
     // Testa eixo Y
     Rect nextY = associated.box;
     nextY.y += dy;
-    if (!state.IsCollidingWithTileMap(HitboxAt(nextY, angleDeg))) {
+    if (HitsOtherVehicle(HitboxAt(nextY, angleDeg), HitboxAt(associated.box, angleDeg))) {
+        OnVehicleCrash();
+    } else if (!state.IsCollidingWithTileMap(HitboxAt(nextY, angleDeg))) {
         associated.box.y += dy;
     } else if (hitTimer.Get() > 0.5f) {
         if (currentSpeed > 200.0f) {
@@ -244,7 +268,40 @@ void Vehicle::NotifyCollision(GameObject& other) {
     (void)other;
 }
 
+bool Vehicle::HitsOtherVehicle(const Rect& next, const Rect& current) const {
+    for (Vehicle* other : allVehicles) {
+        if (other == this) continue;
+        // Só jogador x NPC colidem.
+        if (isPlayer == other->isPlayer) continue;
+        if (other->associated.IsDead()) continue;
+
+        const Rect otherBox = other->GetHitbox();
+        if (!Overlaps(next, otherBox)) continue;
+
+        // Já estavam sobrepostos: deixa passar se o movimento os afasta.
+        if (Overlaps(current, otherBox)) {
+            const Vec2 c = otherBox.Center();
+            if (next.Center().Distance(c) > current.Center().Distance(c)) continue;
+        }
+        return true;
+    }
+    return false;
+}
+
+void Vehicle::OnVehicleCrash() {
+    if (isPlayer) {
+        if (hitTimer.Get() > 0.5f) {
+            Damage(std::abs(currentSpeed) > 200.0f ? 10 : 5);
+            hitTimer.Restart();
+        }
+        currentSpeed *= -0.3f;  // quica para trás, como ao bater em prédio
+    } else {
+        currentSpeed = 0.0f;    // NPC para e espera o caminho liberar
+    }
+}
+
 void Vehicle::Damage(int damage) {
+    if (!isPlayer) return;  // NPCs não perdem vida
     hp -= damage;
     if (hp <= 0) {
         hp = 0;
