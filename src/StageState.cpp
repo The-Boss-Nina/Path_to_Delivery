@@ -103,6 +103,7 @@ static void SpawnNpcVehicles(State& state, TileMap* tileMap, int count,
     };
     static const int kDirs[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
     constexpr int kMinTilesFromPlayer = 4;
+    constexpr int kMinTilesBetweenNpcs = 2;  // espaçamento mínimo ao nascer
 
     std::vector<std::pair<int, int>> streetTiles;
     for (int y = 0; y < tileMap->GetHeight(); ++y) {
@@ -116,10 +117,20 @@ static void SpawnNpcVehicles(State& state, TileMap* tileMap, int count,
     std::mt19937 rng(std::random_device{}());
     std::shuffle(streetTiles.begin(), streetTiles.end(), rng);
 
-    const int total = std::min(count, static_cast<int>(streetTiles.size()));
-    for (int i = 0; i < total; ++i) {
+    std::vector<std::pair<int, int>> used;
+    int spawned = 0;
+    for (size_t i = 0; i < streetTiles.size() && spawned < count; ++i) {
         const int tx = streetTiles[i].first;
         const int ty = streetTiles[i].second;
+
+        bool tooClose = false;
+        for (const auto& u : used) {
+            if (std::abs(tx - u.first) + std::abs(ty - u.second) < kMinTilesBetweenNpcs) {
+                tooClose = true;
+                break;
+            }
+        }
+        if (tooClose) continue;
 
         std::vector<int> dirs;
         for (int d = 0; d < 4; ++d) {
@@ -130,7 +141,7 @@ static void SpawnNpcVehicles(State& state, TileMap* tileMap, int count,
         const int dx = kDirs[d][0];
         const int dy = kDirs[d][1];
 
-        const NpcModel& model = kModels[i % (sizeof(kModels) / sizeof(kModels[0]))];
+        const NpcModel& model = kModels[spawned % (sizeof(kModels) / sizeof(kModels[0]))];
 
         GameObject* npc = new GameObject();
         Vehicle* vehicle = new Vehicle(*npc, model.sprite, false, model.frameCountW, model.frameCountH);
@@ -145,6 +156,8 @@ static void SpawnNpcVehicles(State& state, TileMap* tileMap, int count,
         npc->box.x = spawn.x - npc->box.w / 2.0f;
         npc->box.y = spawn.y - npc->box.h / 2.0f;
         state.AddObject(npc);
+        used.emplace_back(tx, ty);
+        ++spawned;
     }
 }
 
@@ -320,7 +333,7 @@ void StageState::LoadAssets() {
     // Veículos NPC andando pelas ruas (substituem os veículos estáticos).
     const float playerSpawnX = 780.0f * worldScale;
     const float playerSpawnY = 1180.0f * worldScale;
-    SpawnNpcVehicles(*this, tileMap, 15,
+    SpawnNpcVehicles(*this, tileMap, 45,
                      static_cast<int>(playerSpawnX / tileMap->GetTileWidth()),
                      static_cast<int>(playerSpawnY / tileMap->GetTileHeight()));
 

@@ -32,10 +32,14 @@ public:
 
 private:
     void ChooseNextTile();
+    // true se há outro veículo logo à frente, na mesma faixa.
+    bool VehicleAhead(const Vehicle& self) const;
 
     TileMap* tileMap;
     int targetTileX;
     int targetTileY;
     int dirX;
     int dirY;
+    float waitTime;    // há quanto tempo está parado esperando o da frente
+    float ignoreTime;  // tempo restante ignorando o da frente (destravar)
 };

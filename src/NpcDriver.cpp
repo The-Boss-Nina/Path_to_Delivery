@@ -2,6 +2,7 @@
 #include "GameObject.h"
 #include "TileMap.h"
 #include "Vehicle.h"
+#include <algorithm>
 #include <cmath>
 #include <random>
 #include <vector>
@@ -17,6 +18,14 @@ constexpr float kLaneOffsetFraction = 0.25f;
 constexpr float kArriveRadius = 48.0f;
 // Diferença de ângulo (graus) tolerada antes de virar.
 constexpr float kSteerDeadZone = 4.0f;
+// Distância segura (px, centro a centro) até o veículo da frente.
+constexpr float kSafeDistance = 240.0f;
+// Largura (px) do "corredor" à frente em que um veículo conta como obstáculo.
+constexpr float kAheadHalfWidth = 80.0f;
+// Depois de esperar isto (s), segue mesmo assim — evita travar para sempre.
+constexpr float kMaxWait = 3.0f;
+// Por quanto tempo (s) ignora o veículo da frente depois de esperar demais.
+constexpr float kIgnoreDuration = 1.5f;
 
 std::mt19937& Rng() {
     static std::mt19937 rng(std::random_device{}());
@@ -27,7 +36,8 @@ std::mt19937& Rng() {
 NpcDriver::NpcDriver(GameObject& associated, TileMap* tileMap,
                      int targetTileX, int targetTileY, int dirX, int dirY)
     : Component(associated), tileMap(tileMap),
-      targetTileX(targetTileX), targetTileY(targetTileY), dirX(dirX), dirY(dirY) {}
+      targetTileX(targetTileX), targetTileY(targetTileY), dirX(dirX), dirY(dirY),
+      waitTime(0.0f), ignoreTime(0.0f) {}
 
 bool NpcDriver::IsStreet(TileMap* tileMap, int x, int y) {
     if (!tileMap) return false;
@@ -78,8 +88,24 @@ void NpcDriver::ChooseNextTile() {
     targetTileY += dirY;
 }
 
+bool NpcDriver::VehicleAhead(const Vehicle& self) const {
+    const float rad = self.GetAngle() * static_cast<float>(M_PI) / 180.0f;
+    const Vec2 forward(std::sin(rad), -std::cos(rad));
+    const Vec2 pos = self.GetHitbox().Center();
+
+    for (Vehicle* other : Vehicle::All()) {
+        if (other == &self) continue;
+        const Vec2 rel = other->GetHitbox().Center() - pos;
+        const float ahead = rel.x * forward.x + rel.y * forward.y;
+        const float side = rel.x * -forward.y + rel.y * forward.x;
+        if (ahead > 0.0f && ahead < kSafeDistance && std::abs(side) < kAheadHalfWidth) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void NpcDriver::Update(float dt) {
-    (void)dt;
 
     Vehicle* v = associated.GetComponent<Vehicle>();
     if (!v || !tileMap) return;
@@ -112,7 +138,23 @@ void NpcDriver::Update(float dt) {
         v->Issue(Vehicle::Command(Vehicle::Command::TURN_LEFT));
     }
 
-    v->Issue(Vehicle::Command(Vehicle::Command::ACCELERATE));
+    // Mantém distância segura do veículo da frente (NPC ou jogador).
+    // Se esperou demais (dois NPCs travados um esperando o outro), segue por
+    // um tempo ignorando o da frente, para destravar.
+    if (waitTime >= kMaxWait) {
+        waitTime = 0.0f;
+        ignoreTime = kIgnoreDuration;
+    }
+
+    if (ignoreTime <= 0.0f && VehicleAhead(*v)) {
+        waitTime += dt;
+        // Só freia enquanto anda para frente; BRAKE parado engataria a ré.
+        if (v->GetSpeed() > 0.0f) v->Issue(Vehicle::Command(Vehicle::Command::BRAKE));
+    } else {
+        ignoreTime = std::max(0.0f, ignoreTime - dt);
+        waitTime = std::max(0.0f, waitTime - dt);
+        v->Issue(Vehicle::Command(Vehicle::Command::ACCELERATE));
+    }
 }
 
 void NpcDriver::Render() {}

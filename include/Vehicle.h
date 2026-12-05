@@ -40,6 +40,7 @@ class Vehicle : public Component {
         float GetAngle() const         { return angleDeg; }
         void SetAngle(float deg)       { angleDeg = deg; associated.angleDeg = deg; }
         bool IsPlayer() const          { return isPlayer; }
+        static const std::vector<Vehicle*>& All() { return allVehicles; }
         int GetHp() const              { return hp; }
         void SetCarryingPackage(bool carrying) { carryingPackage = carrying; }
         bool IsCarryingPackage() const { return carryingPackage; }
