@@ -1,5 +1,6 @@
 #include "StageState.h"
 #include "Camera.h"
+#include "ConstructionHoarding.h"
 #include "Delivery.h"
 #include "Gps.h"
 #include "Speedometer.h"
@@ -323,6 +324,11 @@ void StageState::LoadAssets() {
             }
         }
     }
+
+    // Tapume de construção em volta dos terrenos vazios das extremidades.
+    GameObject* hoardingObj = new GameObject();
+    hoardingObj->AddComponent(new ConstructionHoarding(*hoardingObj, tileMap));
+    AddObject(hoardingObj);
 
     // Elementos de cenário.
     CreateSpriteObject(*this, "recursos/img/farol.png", 760 * worldScale, 470 * worldScale);
