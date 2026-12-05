@@ -105,16 +105,27 @@ void Vehicle::Update(float dt) {
     float speedRatio = std::abs(currentSpeed) / maxSpeed; // 0..1
     float effectiveTurn = turnSpeed * speedRatio * dt;
 
+    State& state = Game::GetInstance().GetState();
+
+    float newAngle = angleDeg;
     if (std::abs(currentSpeed) > 5.0f) {
         // Invertido na ré: virar à esquerda em ré vai para o outro lado
         float dir = (currentSpeed >= 0.0f) ? 1.0f : -1.0f;
-        if (inputLeft)  angleDeg -= effectiveTurn * dir;
-        if (inputRight) angleDeg += effectiveTurn * dir;
+        if (inputLeft)  newAngle -= effectiveTurn * dir;
+        if (inputRight) newAngle += effectiveTurn * dir;
     }
 
     // Mantém ângulo em [0, 360)
-    while (angleDeg <   0.0f) angleDeg += 360.0f;
-    while (angleDeg >= 360.0f) angleDeg -= 360.0f;
+    while (newAngle <   0.0f) newAngle += 360.0f;
+    while (newAngle >= 360.0f) newAngle -= 360.0f;
+
+    // A hitbox muda de forma ao girar; não deixa o giro enfiar o veículo
+    // dentro de um prédio (senão ele ficaria preso sem conseguir se mover).
+    if (!hasHitbox ||
+        !state.IsCollidingWithTileMap(HitboxAt(associated.box, newAngle)) ||
+        state.IsCollidingWithTileMap(HitboxAt(associated.box, angleDeg))) {
+        angleDeg = newAngle;
+    }
 
     // Espelha o ângulo do GameObject para o SpriteRenderer rotacionar corretamente
     associated.angleDeg = angleDeg;
@@ -126,12 +137,10 @@ void Vehicle::Update(float dt) {
     float dx = forward.x * currentSpeed * dt;
     float dy = forward.y * currentSpeed * dt;
 
-    State& state = Game::GetInstance().GetState();
-
     // Testa eixo X
     Rect nextX = associated.box;
     nextX.x += dx;
-    if (!state.IsCollidingWithTileMap(nextX)) {
+    if (!state.IsCollidingWithTileMap(HitboxAt(nextX, angleDeg))) {
         associated.box.x += dx;
     } else {
         if (currentSpeed > 200.0f) {
@@ -146,7 +155,7 @@ void Vehicle::Update(float dt) {
     // Testa eixo Y
     Rect nextY = associated.box;
     nextY.y += dy;
-    if (!state.IsCollidingWithTileMap(nextY)) {
+    if (!state.IsCollidingWithTileMap(HitboxAt(nextY, angleDeg))) {
         associated.box.y += dy;
     } else if (hitTimer.Get() > 0.5f) {
         if (currentSpeed > 200.0f) {
@@ -195,6 +204,34 @@ void Vehicle::Update(float dt) {
 }
 
 void Vehicle::Render() {}
+
+void Vehicle::SetHitbox(float w, float h, float offsetX, float offsetY) {
+    hasHitbox = true;
+    hitboxW = w;
+    hitboxH = h;
+    hitboxOffsetX = offsetX;
+    hitboxOffsetY = offsetY;
+}
+
+Rect Vehicle::HitboxAt(const Rect& box, float angle) const {
+    if (!hasHitbox) return box;
+
+    // O SDL gira o sprite em torno do centro do frame, no sentido horário
+    // (y para baixo). Gira o deslocamento do centro e calcula a caixa
+    // alinhada aos eixos que envolve o retângulo rotacionado.
+    float rad = angle * (float)M_PI / 180.0f;
+    float c = std::cos(rad);
+    float s = std::sin(rad);
+
+    Vec2 frameCenter = box.Center();
+    float cx = frameCenter.x + hitboxOffsetX * c - hitboxOffsetY * s;
+    float cy = frameCenter.y + hitboxOffsetX * s + hitboxOffsetY * c;
+
+    float w = std::abs(hitboxW * c) + std::abs(hitboxH * s);
+    float h = std::abs(hitboxW * s) + std::abs(hitboxH * c);
+
+    return Rect(cx - w / 2.0f, cy - h / 2.0f, w, h);
+}
 
 void Vehicle::Issue(Command task) {
     taskQueue.push(task);

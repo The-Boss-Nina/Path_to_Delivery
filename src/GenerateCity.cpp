@@ -136,8 +136,34 @@ bool GenerateCity::Generate(const std::string& outputPath, const Params& params)
 
             bool big = canBeBig && chance(rng) < 0.5;
             if (big) {
-                FillRect(collision, bx, by, bx + params.blockWidth - 1, by + params.blockHeight - 1,
-                          kBuildingBig);
+                // O prédio grande é desenhado encostado na rua (ver
+                // ExpandBlockTowardStreets em StageState.cpp), então a colisão
+                // também se estende até a borda da rua mais próxima, procurando
+                // até kMaxStreetSearch tiles para cada lado.
+                const int kMaxStreetSearch = 2;
+                int x0 = bx;
+                int y0 = by;
+                int x1 = bx + params.blockWidth - 1;
+                int y1 = by + params.blockHeight - 1;
+                const int midX = (x0 + x1) / 2;
+                const int midY = (y0 + y1) / 2;
+                auto isRoad = [&](int x, int y) {
+                    return x >= interiorX0 && x <= interiorX1 && y >= interiorY0 && y <= interiorY1 &&
+                           roads[y][x] != kEmpty;
+                };
+                for (int d = 1; d <= kMaxStreetSearch; ++d) {
+                    if (isRoad(bx - d, midY)) { x0 = bx - d + 1; break; }
+                }
+                for (int d = 1; d <= kMaxStreetSearch; ++d) {
+                    if (isRoad(x1 + d, midY)) { x1 = x1 + d - 1; break; }
+                }
+                for (int d = 1; d <= kMaxStreetSearch; ++d) {
+                    if (isRoad(midX, by - d)) { y0 = by - d + 1; break; }
+                }
+                for (int d = 1; d <= kMaxStreetSearch; ++d) {
+                    if (isRoad(midX, y1 + d)) { y1 = y1 + d - 1; break; }
+                }
+                FillRect(collision, x0, y0, x1, y1, kBuildingBig);
             } else {
                 // Predio pequeno centralizado dentro do lote reservado.
                 int offsetX = (params.blockWidth - smallW) / 2;

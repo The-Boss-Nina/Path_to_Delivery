@@ -12,8 +12,13 @@ void DeliveryPlayer::Start() {
     if (!v) return;
 
     // Cada veículo tem características próprias de física.
+    // SetHitbox(largura, altura, offsetX, offsetY): tamanho do veículo visível
+    // dentro do frame da spritesheet, medido nas imagens (o frame tem muita
+    // área transparente). offset = centro do veículo - centro do frame.
     switch (type) {
         case VehicleType::HARLEY:
+            // harley_luz.png: frame 128x192, moto ~18x56 na parte de baixo
+            v->SetHitbox(20.0f, 56.0f, 0.0f, 31.0f);
             v->SetMaxSpeed(720.0f);
             v->SetAcceleration(220.0f);
             v->SetTurnSpeed(130.0f);
@@ -21,6 +26,8 @@ void DeliveryPlayer::Start() {
             v->brakeSound.Open("recursos/sound/FREIO.wav");
             break;
         case VehicleType::VESPA:
+            // V3vezpa.png: frame 128x128, scooter ~32x52 centralizada
+            v->SetHitbox(32.0f, 52.0f);
             v->SetMaxSpeed(640.0f);
             v->SetAcceleration(180.0f);
             v->SetTurnSpeed(150.0f);
@@ -35,6 +42,8 @@ void DeliveryPlayer::Start() {
             v->brakeSound.Open("recursos/sound/FREIO.wav");
             break;
         case VehicleType::UNO:
+            // uno_luz.png: frame 128x256, carro ~50x82 na parte de baixo
+            v->SetHitbox(50.0f, 82.0f, 0.0f, 62.0f);
             v->SetMaxSpeed(660.0f);
             v->SetAcceleration(200.0f);
             v->SetTurnSpeed(140.0f);
@@ -42,6 +51,8 @@ void DeliveryPlayer::Start() {
             v->brakeSound.Open("recursos/sound/FREIO.wav");
             break;
         case VehicleType::MUSTANG:
+            // V3_mustang0008-sheet.png: frame 128x128, carro ~70x122 centralizado
+            v->SetHitbox(70.0f, 122.0f);
             v->SetMaxSpeed(760.0f);
             v->SetAcceleration(240.0f);
             v->SetTurnSpeed(110.0f);

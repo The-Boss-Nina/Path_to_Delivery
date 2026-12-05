@@ -39,11 +39,30 @@ class Vehicle : public Component {
         int GetHp() const              { return hp; }
         void SetCarryingPackage(bool carrying) { carryingPackage = carrying; }
         bool IsCarryingPackage() const { return carryingPackage; }
+
+        // Hitbox de colisão com o mapa, em px, do veículo visível dentro do
+        // frame (que tem bastante área transparente). offset é o deslocamento
+        // do centro do veículo em relação ao centro do frame, com o sprite
+        // na orientação original (sem rotação). Sem chamar isto, a colisão
+        // usa o frame inteiro (associated.box).
+        void SetHitbox(float w, float h, float offsetX = 0.0f, float offsetY = 0.0f);
+        // Hitbox atual no mundo (caixa alinhada aos eixos que envolve o
+        // veículo rotacionado).
+        Rect GetHitbox() const { return HitboxAt(associated.box, angleDeg); }
         Sound engineSound;
         Sound crashSound;
         Sound brakeSound;
  
     private:
+        Rect HitboxAt(const Rect& box, float angle) const;
+
+        // Hitbox (ver SetHitbox)
+        bool hasHitbox = false;
+        float hitboxW = 0.0f;
+        float hitboxH = 0.0f;
+        float hitboxOffsetX = 0.0f;
+        float hitboxOffsetY = 0.0f;
+
         // Sprite
         std::string spritePath;
         int spriteFrameCountW;

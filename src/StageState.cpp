@@ -134,6 +134,48 @@ static std::vector<Rect> FindBuildingBlocks(TileMap* tileMap) {
     return blocks;
 }
 
+// Estende a área de um quarteirão (em px) até a borda da rua mais próxima em
+// cada lado, para os prédios ficarem colados na rua em vez de flutuarem no
+// meio do terreno vazio. Só estende até maxTiles tiles; se não achar rua
+// nesse alcance, mantém a borda original do quarteirão naquele lado.
+static Rect ExpandBlockTowardStreets(TileMap* tileMap, const Rect& block, int maxTiles, float streetGap) {
+    const int tw = tileMap->GetTileWidth();
+    const int th = tileMap->GetTileHeight();
+    const int width = tileMap->GetWidth();
+    const int height = tileMap->GetHeight();
+
+    const int tx0 = static_cast<int>(block.x) / tw;
+    const int ty0 = static_cast<int>(block.y) / th;
+    const int tx1 = static_cast<int>(block.x + block.w) / tw - 1;
+    const int ty1 = static_cast<int>(block.y + block.h) / th - 1;
+    const int midX = (tx0 + tx1) / 2;
+    const int midY = (ty0 + ty1) / 2;
+
+    auto isRoad = [&](int x, int y) {
+        return x >= 0 && x < width && y >= 0 && y < height && tileMap->At(x, y, 0) != -1;
+    };
+
+    float left = block.x;
+    float right = block.x + block.w;
+    float top = block.y;
+    float bottom = block.y + block.h;
+
+    for (int d = 1; d <= maxTiles; ++d) {
+        if (isRoad(tx0 - d, midY)) { left = (tx0 - d + 1) * tw + streetGap; break; }
+    }
+    for (int d = 1; d <= maxTiles; ++d) {
+        if (isRoad(tx1 + d, midY)) { right = (tx1 + d) * tw - streetGap; break; }
+    }
+    for (int d = 1; d <= maxTiles; ++d) {
+        if (isRoad(midX, ty0 - d)) { top = (ty0 - d + 1) * th + streetGap; break; }
+    }
+    for (int d = 1; d <= maxTiles; ++d) {
+        if (isRoad(midX, ty1 + d)) { bottom = (ty1 + d) * th - streetGap; break; }
+    }
+
+    return Rect(left, top, right - left, bottom - top);
+}
+
 void StageState::Start() {
     if (started) return;
 
@@ -184,17 +226,32 @@ void StageState::LoadAssets() {
     };
     const float buildingSourceWidth = 512.0f;
     const float buildingSourceHeight = 256.0f;
-    const float buildingScale = 1.2f;  // um pouco maiores que o tamanho original do sprite
+    const float buildingScale = 1.8f;  // 1.5x o tamanho anterior (1.2)
+    const float buildingW = buildingSourceWidth * buildingScale;
+    const float buildingH = buildingSourceHeight * buildingScale;
+    const int maxStreetSearchTiles = 2;  // até quantos tiles procurar a rua
+    const float streetGap = 0.0f;        // folga (px) entre o prédio e a rua
     std::mt19937 buildingRng(std::random_device{}());
     std::uniform_int_distribution<int> pickBuildingSprite(0, 1);
     std::vector<Rect> buildingBlocks = FindBuildingBlocks(tileMap);
     for (size_t i = 0; i < buildingBlocks.size(); ++i) {
-        const Rect& block = buildingBlocks[i];
+        const Rect area = ExpandBlockTowardStreets(tileMap, buildingBlocks[i],
+                                                   maxStreetSearchTiles, streetGap);
 
-        for (float y = block.y; y < block.y + block.h - 1.0f; y += buildingSourceHeight) {
-            for (float x = block.x; x < block.x + block.w - 1.0f; x += buildingSourceWidth) {
+        // Distribui os prédios de forma que o primeiro e o último de cada
+        // linha/coluna encostem nas bordas da área (ou seja, na rua).
+        const int cols = std::max(1, static_cast<int>(std::lround(area.w / buildingW)));
+        const int rows = std::max(1, static_cast<int>(std::lround(area.h / buildingH)));
+        const float stepX = cols > 1 ? (area.w - buildingW) / (cols - 1) : 0.0f;
+        const float stepY = rows > 1 ? (area.h - buildingH) / (rows - 1) : 0.0f;
+        const float startX = cols > 1 ? area.x : area.x + (area.w - buildingW) / 2.0f;
+        const float startY = rows > 1 ? area.y : area.y + (area.h - buildingH) / 2.0f;
+
+        for (int r = 0; r < rows; ++r) {
+            for (int c = 0; c < cols; ++c) {
                 const char* sprite = buildingSprites[pickBuildingSprite(buildingRng)];
-                CreateSpriteObject(*this, sprite, x, y, 1, 1, 0, buildingScale, buildingScale);
+                CreateSpriteObject(*this, sprite, startX + c * stepX, startY + r * stepY,
+                                   1, 1, 0, buildingScale, buildingScale);
             }
         }
     }
