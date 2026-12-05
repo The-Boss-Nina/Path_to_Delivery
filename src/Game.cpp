@@ -183,7 +183,7 @@ void Game::Run() {
 
         stateStack.top()->Update(GetDeltaTime());
 
-        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_SetRenderDrawColor(renderer, 130, 130, 130, 255);
         SDL_RenderClear(renderer);
         stateStack.top()->Render();
         SDL_RenderPresent(renderer);

@@ -188,16 +188,8 @@ void StageState::LoadAssets() {
     Camera::pos = Vec2(0.0f, 0.0f);
     Camera::Unfollow();
 
-    // Fundo fixo na tela.
-    GameObject* bg = new GameObject();
-    SpriteRenderer* bgSr = new SpriteRenderer(*bg, "recursos/img/Background.png");
-    bgSr->SetCameraFollower(true);
-    bg->AddComponent(bgSr);
-    bg->box.x = 0;
-    bg->box.y = 0;
-    bg->box.w = 1280;
-    bg->box.h = 720;
-    AddObject(bg);
+    // Sem imagem de fundo: o cinza claro do SDL_RenderClear (Game.cpp)
+    // aparece entre as ruas e funciona como calçada dos prédios.
 
     // Mapa da primeira fase usando o tileset de ruas do Path to Delivery.
     GameObject* mapObject = new GameObject();
