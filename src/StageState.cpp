@@ -163,6 +163,64 @@ static void SpawnNpcVehicles(State& state, TileMap* tileMap, int count,
 }
 
 // Varre a camada de colisão (camada 1) do TileMap e agrupa os quarteirões marcados com o tile 12 (ver cidade2.txt)
+void StageState::PlaceStreetEndBarriers() {
+    // recursos/img/barreira_transito_1sheet.png: 2x2 quadros de 128x128.
+    // Quadro 0 = barreira de frente (fecha rua vertical), quadro 2 = de lado
+    // (fecha rua horizontal). Centro do desenho dentro de cada quadro:
+    constexpr int kFrameFront = 0;
+    constexpr int kFrameSide = 2;
+    const Vec2 kFrontCenter(63.5f, 66.5f);
+    const Vec2 kSideCenter(63.5f, 62.0f);
+    constexpr float kScale = 2.0f;
+    constexpr int kPerStreet = 5;        // barreiras lado a lado em cada ponta
+    constexpr float kInset = 48.0f;      // distância (px) da ponta da rua
+    constexpr float kHalfDepth = 30.0f;  // meia espessura da barreira (px)
+
+    if (!tileMap) return;
+    const float tw = static_cast<float>(tileMap->GetTileWidth());
+    const float th = static_cast<float>(tileMap->GetTileHeight());
+
+    auto place = [&](int frame, const Vec2& center, float cx, float cy) {
+        CreateSpriteObject(*this, "recursos/img/barreira_transito_1sheet.png",
+                           cx - center.x * kScale, cy - center.y * kScale,
+                           2, 2, frame, kScale, kScale);
+    };
+
+    static const int kDirs[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
+    for (int ty = 0; ty < tileMap->GetHeight(); ++ty) {
+        for (int tx = 0; tx < tileMap->GetWidth(); ++tx) {
+            if (!NpcDriver::IsStreet(tileMap, tx, ty)) continue;
+
+            for (const auto& d : kDirs) {
+                // Ponta de rua: segue na direção oposta, mas não nesta.
+                if (NpcDriver::IsStreet(tileMap, tx + d[0], ty + d[1]) ||
+                    !NpcDriver::IsStreet(tileMap, tx - d[0], ty - d[1])) continue;
+
+                const float x0 = tileMap->GetX() + tx * tw;
+                const float y0 = tileMap->GetY() + ty * th;
+
+                if (d[1] != 0) {
+                    // Rua vertical terminando em cima (d = 0,-1) ou embaixo (0,1).
+                    const float lineY = d[1] < 0 ? y0 + kInset : y0 + th - kInset;
+                    for (int i = 0; i < kPerStreet; ++i) {
+                        place(kFrameFront, kFrontCenter, x0 + (i + 0.5f) * tw / kPerStreet, lineY);
+                    }
+                    const float top = d[1] < 0 ? y0 : lineY - kHalfDepth;
+                    barrierBlockers.emplace_back(x0, top, tw, kInset + kHalfDepth);
+                } else {
+                    // Rua horizontal terminando à esquerda (-1,0) ou à direita (1,0).
+                    const float lineX = d[0] < 0 ? x0 + kInset : x0 + tw - kInset;
+                    for (int i = 0; i < kPerStreet; ++i) {
+                        place(kFrameSide, kSideCenter, lineX, y0 + (i + 0.5f) * th / kPerStreet);
+                    }
+                    const float left = d[0] < 0 ? x0 : lineX - kHalfDepth;
+                    barrierBlockers.emplace_back(left, y0, kInset + kHalfDepth, th);
+                }
+            }
+        }
+    }
+}
+
 static std::vector<Rect> FindBuildingBlocks(TileMap* tileMap) {
     std::vector<Rect> blocks;
     if (!tileMap) return blocks;
@@ -329,6 +387,9 @@ void StageState::LoadAssets() {
     GameObject* hoardingObj = new GameObject();
     hoardingObj->AddComponent(new ConstructionHoarding(*hoardingObj, tileMap));
     AddObject(hoardingObj);
+
+    // Barreiras de trânsito onde as ruas terminam.
+    PlaceStreetEndBarriers();
 
     // Elementos de cenário.
     CreateSpriteObject(*this, "recursos/img/farol.png", 760 * worldScale, 470 * worldScale);
@@ -551,6 +612,14 @@ bool StageState::IsCollidingWithTileMap(const Rect& rect) {
             if (tileMap->IsTileBlocked(x, y)) {
                 return true;
             }
+        }
+    }
+
+    // Barreiras nas pontas das ruas.
+    for (const Rect& b : barrierBlockers) {
+        if (rect.x < b.x + b.w && b.x < rect.x + rect.w &&
+            rect.y < b.y + b.h && b.y < rect.y + rect.h) {
+            return true;
         }
     }
 

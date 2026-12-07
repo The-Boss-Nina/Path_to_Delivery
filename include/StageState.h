@@ -4,6 +4,8 @@
 #include "Music.h"
 #include "State.h"
 #include "TileMap.h"
+#include "Rect.h"
+#include <vector>
 
 class TileSet;
 class Delivery;
@@ -40,4 +42,9 @@ private:
     int lastDisplayedSeconds;
     int lastDisplayedCount;
     int deliveryGoal;
+
+    // Barreiras de trânsito nas pontas das ruas sem continuidade, e a área
+    // atrás delas que os veículos não podem atravessar.
+    void PlaceStreetEndBarriers();
+    std::vector<Rect> barrierBlockers;
 };
